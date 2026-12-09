@@ -6,7 +6,9 @@ import ChatMessage from "@/views/chatMessage.vue";
 import ConversationSidebar from "@/components/chat/ConversationSidebar.vue";
 import { useThemeStore } from "@/stores/theme";
 import { useSessionStore } from "@/stores/session";
-import { Close, Menu } from "@element-plus/icons-vue";
+import { Close, Menu, Setting } from "@element-plus/icons-vue";
+import { ElMessage } from "element-plus";
+import { clearApiKey, hasApiKey, setApiKey } from "@/apis/deepseek";
 
 /**
  * 保存右侧对话面板的组件引用，方便在侧边栏切换会话时
@@ -15,6 +17,35 @@ import { Close, Menu } from "@element-plus/icons-vue";
 const chatPanelRef = ref(null);
 const themeStore = useThemeStore();
 const sessionStore = useSessionStore();
+
+// ---- API Key 设置（BYOK：密钥只存当前浏览器，不进代码库）----
+const showKeyDialog = ref(false);
+const keyInput = ref("");
+const keyConfigured = ref(hasApiKey());
+
+const openKeyDialog = () => {
+  keyInput.value = "";
+  showKeyDialog.value = true;
+};
+
+const saveKey = () => {
+  const value = keyInput.value.trim();
+  if (!value) {
+    ElMessage.warning("请输入 API Key");
+    return;
+  }
+  setApiKey(value);
+  keyConfigured.value = true;
+  showKeyDialog.value = false;
+  ElMessage.success("API Key 已保存到当前浏览器");
+};
+
+const clearKey = () => {
+  clearApiKey();
+  keyConfigured.value = false;
+  showKeyDialog.value = false;
+  ElMessage.success("已清除本地保存的 API Key");
+};
 
 const MOBILE_BREAKPOINT = 1024;
 
@@ -63,6 +94,9 @@ const closeSidebar = () => {
 
 onMounted(() => {
   updateViewportMode();
+  if (!hasApiKey()) {
+    showKeyDialog.value = true;
+  }
   if (typeof window !== "undefined") {
     window.addEventListener("resize", updateViewportMode, { passive: true });
   }
@@ -99,10 +133,76 @@ onMounted(() => {
       class="mobile-overlay"
       @click="closeSidebar"
     ></div>
+    <button
+      class="key-settings-btn"
+      :class="{ 'is-configured': keyConfigured }"
+      type="button"
+      :title="keyConfigured ? 'API Key 已配置' : '配置 API Key'"
+      @click="openKeyDialog"
+    >
+      <el-icon><Setting /></el-icon>
+    </button>
+    <el-dialog
+      v-model="showKeyDialog"
+      title="DeepSeek API Key"
+      width="min(92vw, 480px)"
+      :close-on-click-modal="false"
+    >
+      <p class="key-dialog-tip">
+        密钥只保存在当前浏览器（localStorage），不会上传服务器或代码库。
+        可在 <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">DeepSeek 控制台</a> 创建。
+      </p>
+      <el-input
+        v-model="keyInput"
+        type="password"
+        show-password
+        placeholder="sk-..."
+        @keyup.enter="saveKey"
+      />
+      <template #footer>
+        <el-button v-if="keyConfigured" type="danger" plain @click="clearKey">清除已保存</el-button>
+        <el-button @click="showKeyDialog = false">取消</el-button>
+        <el-button type="primary" @click="saveKey">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
+.key-settings-btn {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.key-settings-btn:hover {
+  transform: translateY(-2px);
+  color: var(--color-heading);
+}
+
+.key-settings-btn.is-configured {
+  color: #16a34a;
+}
+
+.key-dialog-tip {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
 .app-shell {
   height: 100%;
   display: flex;

@@ -2,7 +2,27 @@
 import axios from "axios";
 import { ElMessage } from "element-plus";
 
-import { DEEPSEEK_API_KEY } from "@/config/deepseekKey";
+const API_KEY_STORAGE = "deepseek_api_key";
+
+/** 读取 API Key：浏览器本地保存的优先，其次构建期环境变量（.env.local） */
+export function getApiKey() {
+  const runtime = (localStorage.getItem(API_KEY_STORAGE) ?? "").trim();
+  if (runtime) return runtime;
+  return (import.meta.env.VITE_DEEPSEEK_API_KEY ?? "").trim();
+}
+
+/** 保存 API Key 到当前浏览器（localStorage，不进代码库） */
+export function setApiKey(key) {
+  localStorage.setItem(API_KEY_STORAGE, (key ?? "").trim());
+}
+
+export function clearApiKey() {
+  localStorage.removeItem(API_KEY_STORAGE);
+}
+
+export function hasApiKey() {
+  return getApiKey().length > 0;
+}
 
 const api = axios.create({
   baseURL: "https://api.deepseek.com/v1",
@@ -12,8 +32,11 @@ let currentAbortController = null;
 
 // 🔐 请求拦截器：给所有请求自动加上 Bearer Token
 api.interceptors.request.use((config) => {
-  const apiKey = (DEEPSEEK_API_KEY ?? "").trim();
-  config.headers["Authorization"] = `Bearer ${apiKey || ""}`;
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    ElMessage.warning("未配置 DeepSeek API Key，请点击右下角设置按钮填写");
+  }
+  config.headers["Authorization"] = `Bearer ${apiKey}`;
   config.headers["Content-Type"] = "application/json";
   config.headers["Accept"] = "text/event-stream";
   // 每次请求创建新的 AbortController
